@@ -7,7 +7,9 @@ export const MAX_PUBLIC_GIG_CACHE_ENTRIES = 80;
 
 export interface BrowseCacheKeyParams {
   mode?: string;
+  city?: string;
   category?: string;
+  employmentType?: string;
   neighborhood?: string;
   cursorId?: string | null;
   pageSize: number;
@@ -35,10 +37,12 @@ interface GigEntry {
  */
 export function buildBrowseCacheKey(params: BrowseCacheKeyParams): string {
   const mode = (params.mode ?? 'all').trim() || 'all';
+  const city = (params.city ?? 'all').trim() || 'all';
   const category = (params.category ?? '').trim();
+  const employmentType = (params.employmentType ?? '').trim();
   const neighborhood = (params.neighborhood ?? '').trim();
   const cursorId = params.cursorId ?? 'FIRST';
-  return `m=${mode}|c=${category}|n=${neighborhood}|cur=${cursorId}|sz=${params.pageSize}`;
+  return `m=${mode}|ci=${city}|c=${category}|et=${employmentType}|n=${neighborhood}|cur=${cursorId}|sz=${params.pageSize}`;
 }
 
 /**

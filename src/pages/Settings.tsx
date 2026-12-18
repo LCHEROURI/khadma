@@ -15,7 +15,7 @@ import { Icon } from '../components/Icon';
 
 export function Settings() {
   const { t, lang, setLang } = useLang();
-  const { user, email, phoneNumber: phone, isAnonymous } = useAuth();
+  const { user, email, emailVerified, phoneNumber: phone, isAnonymous } = useAuth();
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(() => getDeferredInstallPrompt());
   const [installed, setInstalled] = useState(false);
   const isSignedInAccount = Boolean(user && !isAnonymous && (email || phone));
@@ -69,7 +69,9 @@ export function Settings() {
         <section className="settings-section">
           <p className="muted" dir="ltr">
             {email
-              ? t('employer.emailVerifiedBadge', { email })
+              ? emailVerified
+                ? t('employer.emailVerifiedBadge', { email })
+                : t('employer.emailUnverifiedBadge', { email })
               : phone
                 ? t('post.verifiedAs', { phone })
                 : ''}

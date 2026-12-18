@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('KHADMA V1.2 critical mobile user journeys', () => {
-  test('renders Home with Employer, Job Seeker, Services cards and all-pill bottom nav', async ({ page }) => {
+  test('renders employment-only Home with 6 launch cities, Employer & Job Seeker cards, and 4-pill bottom nav', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
@@ -9,26 +9,38 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
 
     await expect(page.getByRole('heading', { name: 'Je suis employeur' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Je cherche un emploi' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Services et prestataires' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Villes disponibles' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Oran \(31\)/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Alger \(16\)/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Constantine \(25\)/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Annaba \(23\)/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Sétif \(19\)/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Saïda \(20\)/i })).toBeVisible();
 
     const pills = page.locator('.bottom-nav .nav-item');
-    await expect(pills).toHaveCount(5);
+    await expect(pills).toHaveCount(4);
     await expect(page.locator('.bottom-nav .nav-item.active')).toHaveCount(1);
     await expect(page.locator('.bottom-nav .nav-item[aria-current="page"]')).toHaveCount(1);
   });
 
-  test('navigates Job Seeker flow to /jobs with Oran-only neighborhoods and preserves category across FR/AR toggle', async ({ page }) => {
+  test('navigates Job Seeker flow to /jobs with multi-city switching and preserves category across FR/AR toggle', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Voir les offres d’emploi' }).click();
-    await expect(page).toHaveURL(/\/jobs$/);
+    await expect(page).toHaveURL(/\/jobs/);
 
-    const neighborhoodOptions = await page.locator('.filters select').nth(1).locator('option').allTextContents();
-    expect(neighborhoodOptions).toContain('Bir El Djir');
-    expect(neighborhoodOptions).toContain('Es Sénia');
-    expect(neighborhoodOptions.join(' ')).not.toContain('Algiers');
-    expect(neighborhoodOptions.join(' ')).not.toContain('Alger');
+    // Default city (Oran) shows Oran neighborhoods; switching to Algiers shows Algiers neighborhoods
+    const citySelect = page.locator('.filters select').nth(0);
+    await expect(citySelect).toHaveValue('oran');
+    const oranNeighborhoods = await page.locator('.filters select').nth(3).locator('option').allTextContents();
+    expect(oranNeighborhoods).toContain('Bir El Djir');
+    expect(oranNeighborhoods).toContain('Es Sénia');
 
-    const catSelect = page.locator('.filters select').first();
+    await citySelect.selectOption('algiers');
+    const algiersNeighborhoods = await page.locator('.filters select').nth(3).locator('option').allTextContents();
+    expect(algiersNeighborhoods).toContain('Bab Ezzouar');
+    expect(algiersNeighborhoods).toContain('Hydra');
+
+    const catSelect = page.locator('.filters select').nth(1);
     await catSelect.selectOption('delivery');
     await expect(catSelect).toHaveValue('delivery');
     await expect(catSelect.locator('option[value="delivery"]')).toHaveText('Livraison');
@@ -55,7 +67,7 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
     expect(await page.evaluate(() => localStorage.getItem('khadma-lang'))).toBe('fr');
   });
 
-  test('navigates Employer and Services entry points with locked listing types and keeps switcher on /post', async ({ page }) => {
+  test('redirects legacy /services routes to employment routes and locks job posting type', async ({ page }) => {
     await page.goto('/employer');
     await expect(page.getByRole('heading', { name: 'Espace employeur' })).toBeVisible();
     await page.getByRole('link', { name: 'Publier une offre d’emploi' }).click();
@@ -64,14 +76,9 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
     await expect(page.locator('.type-switcher[role="group"]')).toHaveCount(0);
 
     await page.goto('/services');
-    await expect(page.getByRole('heading', { name: 'Services et prestataires' })).toBeVisible();
+    await expect(page).toHaveURL(/\/jobs$/);
     await page.goto('/services/post');
-    await expect(page.locator('.locked-type-row')).toHaveText('Service');
-    await expect(page.locator('.type-switcher[role="group"]')).toHaveCount(0);
-
-    await page.goto('/post');
-    await expect(page.locator('.type-switcher[role="group"]')).toBeVisible();
-    await expect(page.locator('.type-switcher[role="group"] .type-pill.active')).toHaveText('Offre d’emploi');
+    await expect(page).toHaveURL(/\/employer\/post$/);
 
     await page.goto('/listings');
     await expect(page.getByRole('heading', { name: 'Toutes les annonces' })).toBeVisible();
@@ -126,7 +133,7 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
     await expect(searchInput).toBeVisible();
 
     await searchInput.fill('peintre');
-    await page.locator('.filters select').first().selectOption('construction');
+    await page.locator('.filters select').nth(1).selectOption('construction');
     await expect(page.locator('.active-filters')).toBeVisible();
     await expect(page.locator('.active-filters-badge')).toContainText('2');
     await expect(page.locator('.filter-pill')).toHaveCount(2);

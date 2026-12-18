@@ -23,12 +23,6 @@ const ITEMS: NavItem[] = [
     matches: (p) => p === '/jobs' || p === '/listings' || p.startsWith('/gig/')
   },
   {
-    to: '/services',
-    icon: 'wrench',
-    key: 'nav.services',
-    matches: (p) => p === '/services' || p === '/services/post'
-  },
-  {
     to: '/employer',
     icon: 'plus',
     key: 'nav.employer',

@@ -36,10 +36,12 @@ import { handleAdminManageMarketplace, type AdminStore } from './adminHandler.js
 import { runExpireStaleGigs, type ExpirationStore } from './expirationHandler.js';
 import {
   AUDIT_LOGS_COLLECTION,
+  CITIES_SETTINGS_DOC_ID,
   EMPLOYERS_COLLECTION,
   MARKETPLACE_SETTINGS_DOC_ID,
   SETTINGS_COLLECTION
 } from './types.js';
+import type { StoredCitiesSettings } from './cities.js';
 
 initializeApp();
 const db = getFirestore();
@@ -334,6 +336,12 @@ const firestoreListingStore: ListingStore = {
           );
           return snap.exists ? (snap.data() as StoredModerationSettings) : null;
         },
+        async getCitiesSettings() {
+          const snap = await tx.get(
+            db.collection(SETTINGS_COLLECTION).doc(CITIES_SETTINGS_DOC_ID)
+          );
+          return snap.exists ? (snap.data() as StoredCitiesSettings) : null;
+        },
         async getGig(gigId) {
           const snap = await tx.get(db.collection('gigs').doc(gigId));
           return snap.exists ? ({ id: snap.id, ...snap.data() } as StoredGig) : null;
@@ -457,6 +465,19 @@ const firestoreAdminStore: AdminStore = {
         setModerationSettings(data) {
           tx.set(
             db.collection(SETTINGS_COLLECTION).doc(MARKETPLACE_SETTINGS_DOC_ID),
+            toFirestoreTimestamps(data as unknown as Record<string, unknown>),
+            { merge: true }
+          );
+        },
+        async getCitiesSettings() {
+          const snap = await tx.get(
+            db.collection(SETTINGS_COLLECTION).doc(CITIES_SETTINGS_DOC_ID)
+          );
+          return snap.exists ? (snap.data() as StoredCitiesSettings) : null;
+        },
+        setCitiesSettings(data) {
+          tx.set(
+            db.collection(SETTINGS_COLLECTION).doc(CITIES_SETTINGS_DOC_ID),
             toFirestoreTimestamps(data as unknown as Record<string, unknown>),
             { merge: true }
           );

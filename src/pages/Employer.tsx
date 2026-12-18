@@ -51,6 +51,7 @@ export function Employer() {
   const [reloadTick, setReloadTick] = useState(0);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [err, setErr] = useState('');
+  const [verifiedReturnNotice, setVerifiedReturnNotice] = useState(false);
 
   // In-app legacy phone -> email linking state
   const [linkOpen, setLinkOpen] = useState(false);
@@ -72,13 +73,19 @@ export function Employer() {
   );
 
   useEffect(() => {
-    if (searchParams.get('verified') !== '1' || !user) return;
-    void refreshAuth().finally(() => {
+    if (searchParams.get('verified') !== '1' || authLoading) return;
+    const clearParam = () => {
       const next = new URLSearchParams(searchParams);
       next.delete('verified');
       setSearchParams(next, { replace: true });
-    });
-  }, [searchParams, setSearchParams, user, refreshAuth]);
+    };
+    if (!user || isAnonymous) {
+      setVerifiedReturnNotice(true);
+      clearParam();
+      return;
+    }
+    void refreshAuth().finally(clearParam);
+  }, [searchParams, setSearchParams, user, isAnonymous, authLoading, refreshAuth]);
 
   useEffect(() => {
     if (!user || !isEmployer) {
@@ -202,10 +209,6 @@ export function Employer() {
           <Icon name="plus" size={18} />
           {t('home.employerCta')}
         </Link>
-        <Link to="/services/post" className="btn btn-soft-green btn-block">
-          <Icon name="wrench" size={17} />
-          {t('employer.offerService')}
-        </Link>
       </div>
 
       <section className="employer-section" aria-labelledby="employer-listings-heading">
@@ -235,7 +238,10 @@ export function Employer() {
         ) : !isEmployer ? (
           <div className="employer-auth-wrap">
             <p className="muted">{t('employer.notVerified')}</p>
-            <EmployerAuthPanel />
+            <EmployerAuthPanel
+              initialMode={verifiedReturnNotice ? 'login' : 'register'}
+              initialNotice={verifiedReturnNotice ? t('auth.verifiedSignInNotice') : ''}
+            />
           </div>
         ) : (
           <>

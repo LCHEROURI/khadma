@@ -1,4 +1,4 @@
-import type { Category, CityId, ContactMethod, ReportReason, WilayaCode } from './types';
+import type { Category, CityId, ContactMethod, EmploymentType, ReportReason, WilayaCode } from './types';
 
 export const CATEGORIES: Category[] = [
   'construction',
@@ -7,10 +7,23 @@ export const CATEGORIES: Category[] = [
   'tutoring',
   'restaurant',
   'events',
-  'digital'
+  'digital',
+  'retail',
+  'healthcare',
+  'admin',
+  'manufacturing',
+  'security'
 ];
 
-// V1.4 launch geography: Oran only (schema future-ready for Algeria expansion).
+export const EMPLOYMENT_TYPES: readonly EmploymentType[] = [
+  'full_time',
+  'part_time',
+  'temporary',
+  'contract',
+  'internship'
+] as const;
+
+// Default launch city (Oran); multi-city config lives in src/lib/cities.ts & settings/cities.
 export const ACTIVE_CITY: CityId = 'oran';
 export const ACTIVE_WILAYA_CODE: WilayaCode = '31';
 

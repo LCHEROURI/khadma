@@ -619,6 +619,20 @@ describe('KHADMA Firestore Security Rules', () => {
     await assertFails(updateDoc(doc(unverifiedAdminDb, 'settings', 'marketplace'), { requirePreApproval: false }));
     await assertFails(setDoc(doc(adminDb, 'settings', 'marketplace'), { requirePreApproval: false }));
     await assertFails(deleteDoc(doc(adminDb, 'settings', 'marketplace')));
+
+    // 4. Nationwide city registry (settings/cities): public get allowed; non-admin list & ALL client writes denied
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'settings', 'cities'), {
+        cities: { oran: { enabled: true }, algiers: { enabled: true } }
+      });
+    });
+    await assertSucceeds(getDoc(doc(unauthDb, 'settings', 'cities')));
+    await assertSucceeds(getDoc(doc(ownerEmailDb, 'settings', 'cities')));
+    await assertFails(getDocs(collection(unauthDb, 'settings')));
+    await assertFails(getDocs(collection(ownerEmailDb, 'settings')));
+    await assertFails(setDoc(doc(unauthDb, 'settings', 'cities'), { cities: {} }));
+    await assertFails(updateDoc(doc(ownerEmailDb, 'settings', 'cities'), { cities: {} }));
+    await assertFails(updateDoc(doc(adminDb, 'settings', 'cities'), { cities: {} }));
   });
 
   it('V1.4 Phase 4 Final Cutover Rules: denies ALL direct client writes to gigs, gigContacts, employers, settings, auditLogs, and listingIdempotency', async () => {

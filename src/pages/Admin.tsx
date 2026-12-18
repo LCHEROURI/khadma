@@ -5,7 +5,11 @@ import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { app, auth } from '../firebase';
 import { useAuth } from '../hooks/useAuth';
 import { useLang } from '../lib/i18n';
+import { useCities } from '../lib/cityContext';
+import { getCityDisplayName } from '../lib/cities';
 import { ADMIN_EMAIL } from '../lib/constants';
+import { buildActionCodeSettings } from '../lib/authAction';
+import { syncAuthLanguage } from '../lib/employerAuth';
 import { createAdminQueueController, type AdminQueueController } from '../lib/adminQueue';
 import {
   callAdminManageMarketplace,
@@ -62,11 +66,13 @@ const MONITORING_CONSOLE_LINKS = [
   }
 ] as const;
 
-type AdminTab = 'pending' | 'flagged' | 'reports' | 'latest' | 'employers' | 'audit' | 'monitoring';
+type AdminTab = 'pending' | 'flagged' | 'reports' | 'latest' | 'employers' | 'cities' | 'audit' | 'monitoring';
 
 export function Admin() {
   const { t, lang } = useLang();
+  const { allCities, refreshCities } = useCities();
   const { user, loading: authLoading, isAdmin } = useAuth();
+  const [citySearch, setCitySearch] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authErr, setAuthErr] = useState('');
@@ -252,7 +258,8 @@ export function Admin() {
                   setBusy(true);
                   setNotice('');
                   try {
-                    await sendEmailVerification(user);
+                    syncAuthLanguage(auth, lang);
+                    await sendEmailVerification(user, buildActionCodeSettings(undefined, '/admin'));
                     setVerifySent(true);
                   } catch {
                     setNotice(t('common.error'));
@@ -424,6 +431,15 @@ export function Admin() {
           onClick={() => setTab('employers')}
         >
           {t('admin.tabs.employers')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'cities'}
+          className={`tab${tab === 'cities' ? ' active' : ''}`}
+          onClick={() => setTab('cities')}
+        >
+          {t('admin.tabs.cities')} ({allCities.filter((c) => c.enabled).length}/{allCities.length})
         </button>
         <button
           type="button"
@@ -676,6 +692,65 @@ export function Admin() {
             ))}
           </div>
         )
+      ) : tab === 'cities' ? (
+        <section className="card" aria-labelledby="admin-cities-title">
+          <h2 id="admin-cities-title" className="section-title">
+            {t('admin.citiesTitle')}
+          </h2>
+          <p className="muted small">{t('admin.citiesSubtitle')}</p>
+          <input
+            type="search"
+            className="search-input"
+            style={{ margin: '0.75rem 0', width: '100%' }}
+            placeholder={t('admin.citySearchPlaceholder')}
+            value={citySearch}
+            onChange={(e) => setCitySearch(e.target.value)}
+          />
+          <div className="admin-list">
+            {allCities
+              .filter((c) => {
+                const q = citySearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  c.nameFr.toLowerCase().includes(q) ||
+                  c.nameAr.includes(q) ||
+                  c.id.includes(q) ||
+                  c.wilayaCode.includes(q)
+                );
+              })
+              .map((c) => (
+                <div key={c.id} className={`admin-row${c.enabled ? '' : ' muted-row'}`}>
+                  <div className="admin-row-main">
+                    <div className="admin-row-title">
+                      {getCityDisplayName(c, lang)} ({c.wilayaCode})
+                    </div>
+                    <div className="admin-row-meta">
+                      <span className="status-chip">
+                        {c.enabled ? t('admin.cityActive') : t('admin.cityInactive')}
+                      </span>
+                      <span className="muted small">{c.neighborhoods.length} quartiers</span>
+                    </div>
+                  </div>
+                  <div className="admin-row-actions">
+                    <button
+                      type="button"
+                      className={`btn btn-small ${c.enabled ? 'btn-ghost' : 'btn-approve'}`}
+                      disabled={busy}
+                      onClick={async () => {
+                        await actWithReason('toggleCityEnabled', {
+                          cityId: c.id,
+                          enabled: !c.enabled
+                        });
+                        await refreshCities();
+                      }}
+                    >
+                      {c.enabled ? t('admin.cityDisable') : t('admin.cityEnable')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </section>
       ) : tab === 'audit' ? (
         auditLogs === null ? (
           <p className="muted center">{t('common.loading')}</p>

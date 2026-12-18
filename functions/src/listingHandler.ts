@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
-  ACTIVE_CITY,
-  ACTIVE_WILAYA_CODE,
   ALLOWED_CATEGORIES,
-  ALLOWED_NEIGHBORHOODS,
+  ALLOWED_EMPLOYMENT_TYPES,
   DEFAULT_REMODERATE_MATERIAL_EDITS,
   LEGACY_EMPLOYER_MAX_ACTIVE_GIGS,
   LISTING_LIFESPAN_MS,
@@ -13,9 +11,16 @@ import {
   type Category,
   type ContactMethod,
   type EmployerTrustLevel,
+  type EmploymentType,
   type GigStatus,
   type ListingType
 } from './types.js';
+import {
+  DEFAULT_CITY_ID,
+  isNeighborhoodValidForCity,
+  resolveCityById,
+  type StoredCitiesSettings
+} from './cities.js';
 import {
   classifyExpiresAt,
   normalizeDzPhoneServer,
@@ -37,6 +42,7 @@ export type ListingErrorCode =
   | 'failed-precondition'
   | 'invalid-argument'
   | 'not-found'
+  | 'already-exists'
   | 'resource-exhausted';
 
 export class ListingHandlerError extends Error {
@@ -73,6 +79,10 @@ export interface StoredGig {
   listingType: ListingType;
   city?: string;
   wilayaCode?: string;
+  employmentType?: EmploymentType;
+  isRemote?: boolean;
+  companyName?: string;
+  contentHash?: string;
   contactMethods?: ContactMethod[];
   payMin: number;
   payMax: number;
@@ -123,6 +133,7 @@ export interface ListingTxContext {
   getEmployer(uid: string): Promise<StoredEmployerProfile | null>;
   setEmployer(uid: string, data: StoredEmployerProfile): void;
   getModerationSettings(): Promise<StoredModerationSettings | null>;
+  getCitiesSettings?(): Promise<StoredCitiesSettings | null>;
   getGig(gigId: string): Promise<StoredGig | null>;
   listEmployerGigs(uid: string): Promise<StoredGig[]>;
   createGig(data: Omit<StoredGig, 'id'>): string;
@@ -186,6 +197,9 @@ const CREATE_ALLOWLIST = new Set([
   'neighborhood',
   'city',
   'wilayaCode',
+  'employmentType',
+  'isRemote',
+  'companyName',
   'contactMethods',
   'contactPhone',
   'contactEmail',
@@ -204,7 +218,10 @@ const EDIT_ALLOWLIST = new Set([
   'payMax',
   'neighborhood',
   'city',
-  'wilayaCode'
+  'wilayaCode',
+  'employmentType',
+  'isRemote',
+  'companyName'
 ]);
 
 const LIFECYCLE_ALLOWLIST = new Set(['action', 'gigId', 'idempotencyKey']);
@@ -269,11 +286,31 @@ function assertAllowedKeys(obj: Record<string, unknown>, allowlist: Set<string>)
   }
 }
 
-function validateListingFields(input: Record<string, unknown>): {
+export function computeListingContentHash(input: {
+  title: string;
+  description: string;
+  city: string;
+  neighborhood: string;
+}): string {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  const key = `${norm(input.city)}|${norm(input.neighborhood)}|${norm(input.title)}|${norm(input.description)}`;
+  return createHash('sha256').update(key).digest('hex').slice(0, 32);
+}
+
+function validateListingFields(
+  input: Record<string, unknown>,
+  citiesSettings: StoredCitiesSettings | null,
+  options: { allowLegacyService?: boolean; allowDisabledCity?: boolean } = {}
+): {
   title: string;
   description: string;
   category: Category;
   listingType: ListingType;
+  city: string;
+  wilayaCode: string;
+  employmentType: EmploymentType;
+  isRemote: boolean;
+  companyName?: string;
   payMin: number;
   payMax: number;
   neighborhood: string;
@@ -290,20 +327,49 @@ function validateListingFields(input: Record<string, unknown>): {
   if (!ALLOWED_CATEGORIES.includes(category)) {
     throw new ListingHandlerError('invalid-argument', 'Invalid category.');
   }
-  const listingType = input.listingType as ListingType;
-  if (listingType !== 'job' && listingType !== 'service') {
-    throw new ListingHandlerError('invalid-argument', 'Invalid listingType.');
+  const rawType = input.listingType === undefined ? 'job' : input.listingType;
+  if (rawType !== 'job' && !(options.allowLegacyService && rawType === 'service')) {
+    throw new ListingHandlerError(
+      'invalid-argument',
+      'KHADMA is exclusively an employment platform (listingType must be "job").'
+    );
   }
-  if (input.city !== undefined && input.city !== ACTIVE_CITY) {
-    throw new ListingHandlerError('invalid-argument', 'Only Oran is supported in V1.4.');
+  const listingType = rawType as ListingType;
+
+  const rawCity =
+    typeof input.city === 'string' && input.city.trim().length > 0
+      ? input.city.trim().toLowerCase()
+      : DEFAULT_CITY_ID;
+  const cityDef = resolveCityById(rawCity, citiesSettings?.cities);
+  if (!cityDef) {
+    throw new ListingHandlerError('invalid-argument', `Unsupported city: ${rawCity}`);
   }
-  if (input.wilayaCode !== undefined && input.wilayaCode !== ACTIVE_WILAYA_CODE) {
-    throw new ListingHandlerError('invalid-argument', 'Only wilaya 31 (Oran) is supported in V1.4.');
+  if (!cityDef.enabled && !options.allowDisabledCity) {
+    throw new ListingHandlerError('invalid-argument', `City is not currently active: ${cityDef.id}`);
   }
-  const neighborhood = typeof input.neighborhood === 'string' ? input.neighborhood : '';
-  if (!ALLOWED_NEIGHBORHOODS.includes(neighborhood)) {
-    throw new ListingHandlerError('invalid-argument', 'Invalid Oran neighborhood.');
+  if (input.wilayaCode !== undefined && input.wilayaCode !== cityDef.wilayaCode) {
+    throw new ListingHandlerError(
+      'invalid-argument',
+      `wilayaCode does not match city ${cityDef.id} (expected ${cityDef.wilayaCode}).`
+    );
   }
+
+  const neighborhood = typeof input.neighborhood === 'string' ? input.neighborhood.trim() : '';
+  if (!isNeighborhoodValidForCity(cityDef, neighborhood)) {
+    throw new ListingHandlerError('invalid-argument', `Invalid neighborhood for ${cityDef.id}.`);
+  }
+
+  const rawEmpType =
+    input.employmentType === undefined ? 'full_time' : (input.employmentType as EmploymentType);
+  if (!ALLOWED_EMPLOYMENT_TYPES.includes(rawEmpType)) {
+    throw new ListingHandlerError('invalid-argument', 'Invalid employmentType.');
+  }
+  const isRemote = typeof input.isRemote === 'boolean' ? input.isRemote : false;
+  const rawCompany = typeof input.companyName === 'string' ? input.companyName.trim() : '';
+  if (rawCompany.length > 80) {
+    throw new ListingHandlerError('invalid-argument', 'Company name must be 80 characters or fewer.');
+  }
+
   const payMin = typeof input.payMin === 'number' ? Math.round(input.payMin) : NaN;
   const payMax =
     input.payMax === undefined
@@ -321,7 +387,20 @@ function validateListingFields(input: Record<string, unknown>): {
   ) {
     throw new ListingHandlerError('invalid-argument', 'Invalid pay range.');
   }
-  return { title, description, category, listingType, payMin, payMax, neighborhood };
+  return {
+    title,
+    description,
+    category,
+    listingType,
+    city: cityDef.id,
+    wilayaCode: cityDef.wilayaCode,
+    employmentType: rawEmpType,
+    isRemote,
+    ...(rawCompany ? { companyName: rawCompany } : {}),
+    payMin,
+    payMax,
+    neighborhood
+  };
 }
 
 function validateContactInput(input: Record<string, unknown>): {
@@ -600,17 +679,40 @@ export async function handleManageEmployerListing(
     }
 
     const policy = resolveModerationPolicy(await tx.getModerationSettings());
+    const citiesSettings = tx.getCitiesSettings ? await tx.getCitiesSettings() : null;
     // Mandatory moderation applies uniformly to ALL employers (including trusted) when enabled.
     const needsPreApproval = policy.requirePreApproval;
 
     if (action === 'create') {
-      const fields = validateListingFields(input);
+      const fields = validateListingFields(input, citiesSettings);
       const contact = validateContactInput(input);
-      const { employer: synced, actualActiveOrPending } = await reconcileEmployerQuotaAndExpiry(
-        tx,
-        employer,
-        nowMs
-      );
+      const { employer: synced, gigs: existingGigs, actualActiveOrPending } =
+        await reconcileEmployerQuotaAndExpiry(tx, employer, nowMs);
+
+      const contentHash = computeListingContentHash({
+        title: fields.title,
+        description: fields.description,
+        city: fields.city,
+        neighborhood: fields.neighborhood
+      });
+      const isDuplicate = existingGigs.some((g) => {
+        if (g.status !== 'active' && g.status !== 'pending') return false;
+        const existingHash =
+          g.contentHash ??
+          computeListingContentHash({
+            title: g.title,
+            description: g.description,
+            city: g.city ?? DEFAULT_CITY_ID,
+            neighborhood: g.neighborhood
+          });
+        return existingHash === contentHash;
+      });
+      if (isDuplicate) {
+        throw new ListingHandlerError(
+          'already-exists',
+          'An identical active or pending job advertisement already exists.'
+        );
+      }
 
       if (actualActiveOrPending >= synced.maxActiveGigs) {
         throw new ListingHandlerError(
@@ -626,8 +728,7 @@ export async function handleManageEmployerListing(
 
       const gigId = tx.createGig({
         ...fields,
-        city: ACTIVE_CITY,
-        wilayaCode: ACTIVE_WILAYA_CODE,
+        contentHash,
         contactMethods: contact.contactMethods,
         posterUid: synced.uid,
         flags: 0,
@@ -710,12 +811,19 @@ export async function handleManageEmployerListing(
           'Only active or pending advertisements can be edited.'
         );
       }
-      const fields = validateListingFields(input);
+      const fields = validateListingFields(input, citiesSettings, {
+        allowLegacyService: gig.listingType === 'service',
+        allowDisabledCity: (gig.city ?? DEFAULT_CITY_ID) === (typeof input.city === 'string' ? input.city.trim().toLowerCase() : DEFAULT_CITY_ID)
+      });
       const isMaterialEdit =
         fields.title !== gig.title ||
         fields.description !== gig.description ||
         fields.category !== gig.category ||
         fields.listingType !== gig.listingType ||
+        fields.city !== (gig.city ?? DEFAULT_CITY_ID) ||
+        fields.employmentType !== (gig.employmentType ?? 'full_time') ||
+        fields.isRemote !== Boolean(gig.isRemote) ||
+        (fields.companyName ?? '') !== (gig.companyName ?? '') ||
         fields.payMin !== gig.payMin ||
         fields.payMax !== gig.payMax ||
         fields.neighborhood !== gig.neighborhood;
@@ -731,10 +839,15 @@ export async function handleManageEmployerListing(
       if (needsPersist) {
         tx.setEmployer(employer.uid, employer);
       }
+      const nextHash = computeListingContentHash({
+        title: fields.title,
+        description: fields.description,
+        city: fields.city,
+        neighborhood: fields.neighborhood
+      });
       tx.updateGig(gigId, {
         ...fields,
-        city: ACTIVE_CITY,
-        wilayaCode: ACTIVE_WILAYA_CODE,
+        contentHash: nextHash,
         status: nextStatus,
         updatedAt: nowMs
       });

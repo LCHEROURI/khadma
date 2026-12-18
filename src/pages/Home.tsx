@@ -1,10 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useLang } from '../lib/i18n';
+import { useCities } from '../lib/cityContext';
+import { getCityDisplayName } from '../lib/cities';
 import { Banner } from '../components/Banner';
 import { Icon } from '../components/Icon';
 
 export function Home() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const { enabledCities, setSelectedCityId } = useCities();
 
   return (
     <div className="page home-page">
@@ -23,6 +26,32 @@ export function Home() {
       </section>
 
       <Banner />
+
+      <section className="panel" aria-labelledby="home-cities-title">
+        <h2 id="home-cities-title" className="section-heading">
+          {t('home.citiesTitle')}
+        </h2>
+        <p className="muted small">{t('home.citiesSubtitle')}</p>
+        <div className="card-chips" style={{ marginTop: '0.75rem', gap: '0.5rem' }}>
+          {enabledCities.map((city) => (
+            <Link
+              key={city.id}
+              to={`/jobs?city=${encodeURIComponent(city.id)}`}
+              className="btn btn-soft-green btn-small"
+              onClick={() => setSelectedCityId(city.id)}
+            >
+              {getCityDisplayName(city, lang)} ({city.wilayaCode})
+            </Link>
+          ))}
+          <Link
+            to="/jobs?city=all"
+            className="btn btn-ghost btn-small"
+            onClick={() => setSelectedCityId('all')}
+          >
+            {t('browse.filters.cityAll')}
+          </Link>
+        </div>
+      </section>
 
       <div className="journey-grid">
         <section className="journey-card journey-employer" aria-labelledby="journey-employer-title">
@@ -69,26 +98,6 @@ export function Home() {
           </div>
         </section>
       </div>
-
-      <section className="journey-card journey-services" aria-labelledby="journey-services-title">
-        <div className="journey-head">
-          <span className="journey-icon journey-icon-neutral">
-            <Icon name="wrench" size={20} />
-          </span>
-          <h2 id="journey-services-title" className="journey-title">
-            {t('home.servicesTitle')}
-          </h2>
-        </div>
-        <p className="journey-desc">{t('home.servicesDesc')}</p>
-        <div className="journey-actions journey-actions-row">
-          <Link to="/services" className="btn btn-soft-green">
-            {t('home.servicesBrowse')}
-          </Link>
-          <Link to="/services/post" className="btn btn-ghost">
-            {t('home.servicesPost')}
-          </Link>
-        </div>
-      </section>
 
       <div className="home-legacy-wrap">
         <Link to="/listings" className="home-legacy-link">

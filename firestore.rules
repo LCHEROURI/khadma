@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model (KHADMA — Oran V1.4 Server-Authoritative Cutover)
+// Assumed Data Model (KHADMA — Nationwide Multi-City Marketplace, V1.4 Server-Authoritative)
 // ===============================================================
 //
 // ALL client-side writes are denied across every collection. All
@@ -15,14 +15,18 @@ rules_version = '2';
 // Fields:
 //   - title: string (3..120 chars)
 //   - description: string (0..2000 chars)
-//   - category: string (enum of 7 canonical categories)
+//   - category: string (enum of canonical categories)
 //   - listingType: string ('job' | 'service')
-//   - city: string ('oran')
-//   - wilayaCode: string ('31')
+//   - city: string (canonical Algerian city slug, e.g. 'oran', 'algiers', 'constantine')
+//   - wilayaCode: string (2-digit Algerian wilaya code, e.g. '31', '16', '25')
+//   - employmentType: string (optional, e.g. 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship' | 'daily')
+//   - isRemote: bool (optional, remote-eligible flag)
+//   - companyName: string (optional, public employer/company display name)
+//   - contentHash: string (optional, server-computed listing deduplication hash)
 //   - contactMethods: list<string> (['whatsapp' | 'email'])
 //   - payMin: int (0..100000000)
 //   - payMax: int (payMin..100000000)
-//   - neighborhood: string (enum of 8 canonical Oran neighborhoods)
+//   - neighborhood: string (canonical city neighborhood / commune)
 //   - posterUid: string (Firebase Auth UID or 'sample', immutable)
 //   - flags: int (server-managed report count)
 //   - status: string ('pending' | 'active' | 'archived' | 'expired' | 'hidden' | 'removed')
@@ -55,8 +59,10 @@ rules_version = '2';
 //   - defaultContactMethods: list<string> (optional)
 //   - createdAt / updatedAt: timestamp
 //
-// Collection: settings (runtime marketplace configuration — verified admin read only; Admin SDK write only)
-// Document ID: {docId} (e.g. 'marketplace')
+// Collection: settings
+// Document: settings/cities (public get only — list denied to non-admins; Admin SDK write only; NO PII)
+//   - Nationwide multi-city marketplace registry (enabled cities, wilaya codes, neighborhoods, updatedAt)
+// Document: settings/{docId} (runtime marketplace configuration, e.g. 'marketplace' — verified admin read only; Admin SDK write only)
 // Fields:
 //   - requirePreApproval: bool
 //   - remoderateMaterialEditsWhenEnabled: bool
@@ -158,6 +164,14 @@ service cloud.firestore {
       // UID-based employer quota, trustLevel, suspension, and default contact preferences.
       // Readable only by the owning user or verified admin; writable exclusively via Admin SDK.
       allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /settings/cities {
+      // Public nationwide city registry (NO PII). Allow direct get only;
+      // list on /settings remains restricted to verified admin so non-admins
+      // cannot enumerate other settings documents. Writable exclusively via Admin SDK.
+      allow get: if true;
       allow write: if false;
     }
 
