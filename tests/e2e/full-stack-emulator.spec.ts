@@ -183,13 +183,13 @@ test.describe('KHADMA V1.4 — Complete Browser-to-Backend E2E (Auth + Firestore
 
     // Fill WhatsApp phone & consent (WhatsApp is checked by default; also enable Email)
     await page.locator('form input[type="tel"]').fill('0550 12 34 56');
-    const checkboxes = page.locator('form input[type="checkbox"]');
+    const checkboxes = page.locator('.contact-prefs-fieldset input[type="checkbox"]');
     // checkboxes: [0]=enableWhatsapp (checked), [1]=whatsappConsent, [2]=enableEmail
     await checkboxes.nth(1).check();
     await checkboxes.nth(2).check();
     await page.locator('form input[type="email"]').fill('recrutement@oran-plomb.dz');
     // checkbox [3]=emailConsent appears once enableEmail is checked
-    await page.locator('form input[type="checkbox"]').nth(3).check();
+    await checkboxes.nth(3).check();
 
     await page.locator('form button[type="submit"]').click();
 
@@ -775,7 +775,7 @@ test.describe('KHADMA V1.4 — Complete Browser-to-Backend E2E (Auth + Firestore
     await page.getByLabel(/Description/i).fill('Doit afficher le quota dynamique 3.');
     await page.locator('form input[type="number"]').nth(0).fill('3000');
     await page.locator('form input[type="tel"]').fill('0550 99 88 77');
-    await page.locator('form input[type="checkbox"]').nth(1).check();
+    await page.locator('.contact-prefs-fieldset input[type="checkbox"]').nth(1).check();
     await page.locator('form button[type="submit"]').click();
     const quotaAlert = page.locator('.form-error[role="alert"]');
     await expect(quotaAlert).toBeVisible({ timeout: 15000 });

@@ -24,6 +24,7 @@ import type {
   MarketplaceModerationSettings,
   ReportReason
 } from './types';
+import type { CitiesRegistryDoc } from './cities';
 import { isSafeContactUrl } from './contactLink';
 import {
   ADMIN_QUEUE_LIMIT,
@@ -50,8 +51,30 @@ export function invalidatePublicBrowseCache(gigId?: string): void {
 export interface ActiveGigsPageOptions {
   bypassCache?: boolean;
   mode?: string;
+  city?: string;
   category?: string;
+  employmentType?: string;
   neighborhood?: string;
+}
+
+const CITIES_CACHE_TTL_MS = 15 * 60 * 1000;
+let citiesRegistryCache: { value: CitiesRegistryDoc | null; storedAtMs: number } | null = null;
+
+export async function getCitiesRegistry(
+  options: { bypassCache?: boolean } = {}
+): Promise<CitiesRegistryDoc | null> {
+  const now = Date.now();
+  if (
+    !options.bypassCache &&
+    citiesRegistryCache &&
+    now - citiesRegistryCache.storedAtMs < CITIES_CACHE_TTL_MS
+  ) {
+    return citiesRegistryCache.value;
+  }
+  const snap = await getDoc(doc(db, 'settings', 'cities'));
+  const value = snap.exists() ? (snap.data() as CitiesRegistryDoc) : null;
+  citiesRegistryCache = { value, storedAtMs: now };
+  return value;
 }
 
 export async function getActiveGigsPage(
@@ -59,9 +82,12 @@ export async function getActiveGigsPage(
   pageSize = BROWSE_PAGE_SIZE,
   options: ActiveGigsPageOptions = {}
 ): Promise<{ gigs: Gig[]; lastDoc: QueryDocumentSnapshot<DocumentData> | null; hasMore: boolean }> {
+  const cityFilter = options.city && options.city !== 'all' ? options.city.trim().toLowerCase() : undefined;
   const key = buildBrowseCacheKey({
     mode: options.mode,
+    city: cityFilter,
     category: options.category,
+    employmentType: options.employmentType,
     neighborhood: options.neighborhood,
     cursorId: after?.id ?? null,
     pageSize
@@ -70,17 +96,21 @@ export async function getActiveGigsPage(
   return publicBrowseCache.getOrFetchPage(
     key,
     async () => {
+      const constraints = [where('status', '==', 'active')];
+      if (cityFilter) {
+        constraints.push(where('city', '==', cityFilter));
+      }
       const q = after
         ? query(
             collection(db, 'gigs'),
-            where('status', '==', 'active'),
+            ...constraints,
             orderBy('createdAt', 'desc'),
             startAfter(after),
             limit(pageSize)
           )
         : query(
             collection(db, 'gigs'),
-            where('status', '==', 'active'),
+            ...constraints,
             orderBy('createdAt', 'desc'),
             limit(pageSize)
           );

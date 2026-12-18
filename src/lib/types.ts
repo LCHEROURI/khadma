@@ -4,9 +4,11 @@ export type ListingType = 'job' | 'service';
 
 export type ContactMethod = 'whatsapp' | 'email';
 
-export type CityId = 'oran';
+export type EmploymentType = 'full_time' | 'part_time' | 'temporary' | 'contract' | 'internship';
 
-export type WilayaCode = '31';
+export type CityId = string;
+
+export type WilayaCode = string;
 
 export type EmployerTrustLevel = 'new' | 'trusted';
 
@@ -17,7 +19,12 @@ export type Category =
   | 'tutoring'
   | 'restaurant'
   | 'events'
-  | 'digital';
+  | 'digital'
+  | 'retail'
+  | 'healthcare'
+  | 'admin'
+  | 'manufacturing'
+  | 'security';
 
 export type ReportReason = 'scam' | 'offensive' | 'wrongInfo' | 'spam' | 'other';
 
@@ -32,8 +39,12 @@ export interface Gig {
   description: string;
   category: Category;
   listingType?: ListingType; // Explicit discriminator ('job' | 'service'); undefined on legacy listings
-  city?: CityId; // V1.4 Oran-only ('oran'); future-ready for Algeria expansion
-  wilayaCode?: WilayaCode; // V1.4 Oran-only ('31'); future-ready for 58 wilayas
+  city?: CityId; // Multi-city Algeria slug (default 'oran' for legacy docs)
+  wilayaCode?: WilayaCode; // Official 2-digit Algerian wilaya code ('01'..'58')
+  employmentType?: EmploymentType; // Employment contract/schedule type
+  isRemote?: boolean; // Optional telecommute/remote flag
+  companyName?: string; // Optional non-PII employer/company display name
+  contentHash?: string; // Server-computed duplicate-prevention fingerprint
   contactMethods?: ContactMethod[]; // Non-PII enabled contact channels ('whatsapp' | 'email')
   payMin: number;
   payMax: number;
@@ -97,7 +108,8 @@ export type AuditAction =
   | 'unsuspend'
   | 'quota_change'
   | 'trust_change'
-  | 'moderation_settings_change';
+  | 'moderation_settings_change'
+  | 'city_config_change';
 
 export type AuditTargetType = 'gig' | 'employer' | 'settings';
 

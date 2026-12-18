@@ -1,21 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { auth } from '../firebase';
 import { useAuth } from '../hooks/useAuth';
 import { useLang } from '../lib/i18n';
+import { useCities } from '../lib/cityContext';
+import { DEFAULT_CITY_ID, getCityDisplayName } from '../lib/cities';
 import {
-  ACTIVE_CITY,
-  ACTIVE_WILAYA_CODE,
   CATEGORIES,
+  EMPLOYMENT_TYPES,
   MAX_PAY_DZD,
-  MIN_TITLE_LENGTH,
-  NEIGHBORHOODS
+  MIN_TITLE_LENGTH
 } from '../lib/constants';
 import { callManageEmployerListing, getEmployerProfile, getGig } from '../lib/db';
 import { isValidEmail, resolveEmployerEligibility, signOutEmployer } from '../lib/employerAuth';
 import { extractQuotaMaxFromError, formatNeighborhood } from '../lib/format';
 import { normalizeDzPhone } from '../lib/phone';
-import type { Category, ContactMethod, EmployerProfile, ListingType } from '../lib/types';
+import type { Category, ContactMethod, EmployerProfile, EmploymentType, ListingType } from '../lib/types';
 import { Banner } from '../components/Banner';
 import { EmployerAuthPanel } from '../components/EmployerAuthPanel';
 
@@ -35,7 +35,8 @@ export function PostGig({
 }) {
   const { id: editGigId } = useParams<{ id?: string }>();
   const isEditMode = Boolean(editGigId);
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const { enabledCities, selectedCityId } = useCities();
   const navigate = useNavigate();
   const {
     user,
@@ -54,15 +55,26 @@ export function PostGig({
   const [err, setErr] = useState('');
   const idempotencyKeyRef = useRef(createIdempotencyKey());
 
-  // Listing fields
-  const [selectedType, setSelectedType] = useState<ListingType>(lockedType ?? defaultType);
-  const listingType: ListingType = lockedType ?? selectedType;
+  // Listing fields (employment-only, multi-city)
+  const listingType: ListingType = lockedType ?? defaultType;
+  const initialCityId =
+    selectedCityId !== 'all' && enabledCities.some((c) => c.id === selectedCityId)
+      ? selectedCityId
+      : (enabledCities[0]?.id ?? DEFAULT_CITY_ID);
+  const [cityId, setCityId] = useState<string>(initialCityId);
+  const selectedCityDef = useMemo(
+    () => enabledCities.find((c) => c.id === cityId) ?? enabledCities[0],
+    [enabledCities, cityId]
+  );
   const [title, setTitle] = useState('');
+  const [companyName, setCompanyName] = useState('');
   const [category, setCategory] = useState<Category>('construction');
+  const [employmentType, setEmploymentType] = useState<EmploymentType>('full_time');
+  const [isRemote, setIsRemote] = useState(false);
   const [description, setDescription] = useState('');
   const [payMin, setPayMin] = useState('');
   const [payMax, setPayMax] = useState('');
-  const [neighborhood, setNeighborhood] = useState(NEIGHBORHOODS[0]);
+  const [neighborhood, setNeighborhood] = useState(selectedCityDef?.neighborhoods[0] ?? 'Centre-ville');
 
   // Explicit contact preferences & consent (registration email is NEVER auto-published)
   const [enableWhatsapp, setEnableWhatsapp] = useState(true);
@@ -73,8 +85,11 @@ export function PostGig({
   const [emailConsent, setEmailConsent] = useState(false);
 
   useEffect(() => {
-    setSelectedType(lockedType ?? defaultType);
-  }, [defaultType, lockedType]);
+    if (!selectedCityDef) return;
+    if (!selectedCityDef.neighborhoods.includes(neighborhood)) {
+      setNeighborhood(selectedCityDef.neighborhoods[0] ?? 'Centre-ville');
+    }
+  }, [selectedCityDef, neighborhood]);
 
   useEffect(() => {
     if (!user || !isEmployer) {
@@ -114,11 +129,12 @@ export function PostGig({
           return;
         }
         setTitle(g.title);
+        setCompanyName(g.companyName ?? '');
         setDescription(g.description);
         setCategory(g.category);
-        if (g.listingType === 'job' || g.listingType === 'service') {
-          setSelectedType(g.listingType);
-        }
+        if (g.employmentType) setEmploymentType(g.employmentType);
+        setIsRemote(Boolean(g.isRemote));
+        if (g.city) setCityId(g.city);
         setPayMin(String(g.payMin));
         setPayMax(String(g.payMax));
         setNeighborhood(g.neighborhood);
@@ -187,6 +203,10 @@ export function PostGig({
       }
     }
 
+    const targetCity = selectedCityDef?.id ?? DEFAULT_CITY_ID;
+    const targetWilaya = selectedCityDef?.wilayaCode ?? '31';
+    const cleanCompany = companyName.trim();
+
     setBusy(true);
     setErr('');
     try {
@@ -197,12 +217,15 @@ export function PostGig({
           title: cleanTitle,
           description: cleanDesc,
           category,
-          listingType,
+          listingType: 'job',
+          employmentType,
+          isRemote,
+          ...(cleanCompany ? { companyName: cleanCompany } : {}),
           payMin: min,
           payMax: max,
           neighborhood,
-          city: ACTIVE_CITY,
-          wilayaCode: ACTIVE_WILAYA_CODE
+          city: targetCity,
+          wilayaCode: targetWilaya
         });
         navigate('/employer');
       } else {
@@ -212,12 +235,15 @@ export function PostGig({
           title: cleanTitle,
           description: cleanDesc,
           category,
-          listingType,
+          listingType: 'job',
+          employmentType,
+          isRemote,
+          ...(cleanCompany ? { companyName: cleanCompany } : {}),
           payMin: min,
           payMax: max,
           neighborhood,
-          city: ACTIVE_CITY,
-          wilayaCode: ACTIVE_WILAYA_CODE,
+          city: targetCity,
+          wilayaCode: targetWilaya,
           contactMethods: methods,
           ...(enableWhatsapp ? { contactPhone: contactPhone.trim(), whatsappConsent: true } : {}),
           ...(enableEmail ? { contactEmail: contactEmail.trim(), emailConsent: true } : {})
@@ -231,6 +257,8 @@ export function PostGig({
       if (code === 'functions/resource-exhausted') {
         const max = extractQuotaMaxFromError(e, eligibility.quotaMax);
         setErr(t('post.rateLimit', { max }));
+      } else if (code === 'functions/already-exists') {
+        setErr(t('post.duplicateError'));
       } else {
         setErr(t('post.error'));
       }
@@ -242,41 +270,17 @@ export function PostGig({
     await signOutEmployer(auth);
   };
 
-  const heading = isEditMode
-    ? t('post.editTitle')
-    : listingType === 'service'
-      ? t('post.serviceTitle')
-      : t('post.employerTitle');
+  const heading = isEditMode ? t('post.editTitle') : t('post.employerTitle');
 
   return (
     <div className="page">
       <Banner />
       <h1 className="page-title">{heading}</h1>
-      {!isEditMode &&
-        (lockedType ? (
-          <div className="locked-type-row">
-            <span className={`chip chip-type-${lockedType}`}>{t(`listingType.${lockedType}`)}</span>
-          </div>
-        ) : (
-          <div className="type-switcher" role="group" aria-label={t('listingType.label')}>
-            <button
-              type="button"
-              className={`type-pill${listingType === 'job' ? ' active' : ''}`}
-              aria-pressed={listingType === 'job'}
-              onClick={() => setSelectedType('job')}
-            >
-              {t('listingType.job')}
-            </button>
-            <button
-              type="button"
-              className={`type-pill${listingType === 'service' ? ' active' : ''}`}
-              aria-pressed={listingType === 'service'}
-              onClick={() => setSelectedType('service')}
-            >
-              {t('listingType.service')}
-            </button>
-          </div>
-        ))}
+      {!isEditMode && (
+        <div className="locked-type-row">
+          <span className="chip chip-type-job">{t(`listingType.${listingType}`)}</span>
+        </div>
+      )}
 
       {authLoading || loadingEdit ? (
         <p className="muted center">{t('common.loading')}</p>
@@ -337,6 +341,15 @@ export function PostGig({
             />
           </label>
           <label className="field">
+            <span>{t('post.companyLabel')}</span>
+            <input
+              value={companyName}
+              maxLength={80}
+              placeholder={t('post.companyPlaceholder')}
+              onChange={(e) => setCompanyName(e.target.value)}
+            />
+          </label>
+          <label className="field">
             <span>{t('post.categoryLabel')}</span>
             <select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
               {CATEGORIES.map((c) => (
@@ -345,6 +358,27 @@ export function PostGig({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="field">
+            <span>{t('employmentType.label')}</span>
+            <select
+              value={employmentType}
+              onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
+            >
+              {EMPLOYMENT_TYPES.map((et) => (
+                <option key={et} value={et}>
+                  {t(`employmentType.${et}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={isRemote}
+              onChange={(e) => setIsRemote(e.target.checked)}
+            />
+            <span>{t('post.remoteLabel')}</span>
           </label>
           <label className="field">
             <span>{t('post.descriptionLabel')} *</span>
@@ -381,9 +415,29 @@ export function PostGig({
             </label>
           </div>
           <label className="field">
+            <span>{t('post.cityLabel')}</span>
+            <select
+              value={cityId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setCityId(nextId);
+                const nextDef = enabledCities.find((c) => c.id === nextId);
+                if (nextDef && nextDef.neighborhoods.length > 0) {
+                  setNeighborhood(nextDef.neighborhoods[0]);
+                }
+              }}
+            >
+              {enabledCities.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {getCityDisplayName(c, lang)} ({c.wilayaCode})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
             <span>{t('post.neighborhoodLabel')}</span>
             <select value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)}>
-              {NEIGHBORHOODS.map((n) => (
+              {(selectedCityDef?.neighborhoods ?? ['Centre-ville']).map((n) => (
                 <option key={n} value={n}>
                   {formatNeighborhood(n, t)}
                 </option>

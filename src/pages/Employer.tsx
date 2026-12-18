@@ -209,10 +209,6 @@ export function Employer() {
           <Icon name="plus" size={18} />
           {t('home.employerCta')}
         </Link>
-        <Link to="/services/post" className="btn btn-soft-green btn-block">
-          <Icon name="wrench" size={17} />
-          {t('employer.offerService')}
-        </Link>
       </div>
 
       <section className="employer-section" aria-labelledby="employer-listings-heading">

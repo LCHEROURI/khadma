@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { useLang } from '../lib/i18n';
-import { BROWSE_PAGE_SIZE, CATEGORIES, NEIGHBORHOODS } from '../lib/constants';
+import { useCities } from '../lib/cityContext';
+import { getCityDisplayName } from '../lib/cities';
+import { BROWSE_PAGE_SIZE, CATEGORIES, EMPLOYMENT_TYPES } from '../lib/constants';
 import { getActiveGigsPage } from '../lib/db';
 import { BROWSE_CACHE_TTL_MS } from '../lib/browseCache';
 import { formatListingCount, formatNeighborhood } from '../lib/format';
@@ -29,14 +31,46 @@ const INITIAL_PAGINATION_STATE: BrowsePaginationState<Cursor> = {
   loadMoreError: ''
 };
 
-export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
+export function Browse({ mode = 'job' }: { mode?: BrowseMode }) {
   const { t, lang } = useLang();
+  const { enabledCities, selectedCityId, setSelectedCityId } = useCities();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [pageState, setPageState] = useState<BrowsePaginationState<Cursor>>(INITIAL_PAGINATION_STATE);
   const [searchQuery, setSearchQuery] = useState('');
   const [cat, setCat] = useState('');
+  const [empType, setEmpType] = useState('');
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [postedToday, setPostedToday] = useState(false);
   const [neigh, setNeigh] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
+
+  const urlCity = searchParams.get('city')?.trim().toLowerCase() || '';
+  const activeCity = urlCity || selectedCityId;
+
+  useEffect(() => {
+    if (urlCity && urlCity !== selectedCityId) {
+      setSelectedCityId(urlCity);
+    }
+  }, [urlCity, selectedCityId, setSelectedCityId]);
+
+  const currentCityDef = useMemo(
+    () => (activeCity === 'all' ? null : enabledCities.find((c) => c.id === activeCity) ?? null),
+    [activeCity, enabledCities]
+  );
+
+  const availableNeighborhoods = useMemo(
+    () => (currentCityDef ? currentCityDef.neighborhoods : []),
+    [currentCityDef]
+  );
+
+  const handleCityChange = (nextCity: string) => {
+    setSelectedCityId(nextCity);
+    setNeigh('');
+    const next = new URLSearchParams(searchParams);
+    next.set('city', nextCity);
+    setSearchParams(next, { replace: true });
+  };
 
   const initialErrRef = useRef(() => t('common.loadError'));
   initialErrRef.current = () => t('common.loadError');
@@ -47,10 +81,7 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
   const lastFetchedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    // Periodically re-evaluate listing expiration while the browser tab stays open
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    // Bounded active-tab revalidation: when user returns to tab after 2-min TTL, revalidate once
-    // without introducing permanent Firestore listeners.
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
@@ -73,7 +104,8 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
         lastFetchedAtRef.current = Date.now();
         return getActiveGigsPage(after, pageSize, {
           bypassCache: options?.bypassCache,
-          mode
+          mode,
+          city: activeCity
         });
       },
       pageSize: BROWSE_PAGE_SIZE,
@@ -87,7 +119,7 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
       controller.dispose();
       controllerRef.current = null;
     };
-  }, [mode]);
+  }, [mode, activeCity]);
 
   const retryInitial = () => {
     void controllerRef.current?.loadInitial({ bypassCache: true });
@@ -111,6 +143,9 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
   const resetAllFilters = () => {
     setSearchQuery('');
     setCat('');
+    setEmpType('');
+    setRemoteOnly(false);
+    setPostedToday(false);
     setNeigh('');
   };
 
@@ -121,8 +156,12 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
     activeGigs,
     {
       mode,
+      city: activeCity,
       query: searchQuery,
       category: cat,
+      employmentType: empType,
+      remoteOnly,
+      postedToday,
       neighborhood: neigh
     },
     nowMs
@@ -130,31 +169,15 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
   const activeFilterCount = countActiveFilters({
     query: searchQuery,
     category: cat,
+    employmentType: empType,
+    remoteOnly,
+    postedToday,
     neighborhood: neigh
   });
 
-  const pageTitle =
-    mode === 'job'
-      ? t('browse.jobsTitle')
-      : mode === 'service'
-        ? t('browse.servicesTitle')
-        : t('browse.allTitle');
-  const pageSubtitle =
-    mode === 'job'
-      ? t('browse.jobsSubtitle')
-      : mode === 'service'
-        ? t('browse.servicesSubtitle')
-        : t('browse.allSubtitle');
-  const emptyText =
-    modeGigs.length === 0
-      ? mode === 'job'
-        ? t('browse.jobsEmpty')
-        : mode === 'service'
-          ? t('browse.servicesEmpty')
-          : t('browse.emptyNoGigs')
-      : t('browse.empty');
-  const postPath = mode === 'service' ? '/services/post' : '/employer/post';
-  const postCtaLabel = mode === 'service' ? t('home.servicesPost') : t('home.employerCta');
+  const pageTitle = mode === 'all' ? t('browse.allTitle') : t('browse.jobsTitle');
+  const pageSubtitle = mode === 'all' ? t('browse.allSubtitle') : t('browse.jobsSubtitle');
+  const emptyText = modeGigs.length === 0 ? t('browse.jobsEmpty') : t('browse.empty');
 
   return (
     <div className="page">
@@ -189,6 +212,22 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
 
       <div className="filters">
         <label className="filter">
+          <span>{t('browse.filters.cityLabel')}</span>
+          <select
+            aria-label={t('browse.filters.cityLabel')}
+            value={activeCity}
+            onChange={(e) => handleCityChange(e.target.value)}
+          >
+            <option value="all">{t('browse.filters.cityAll')}</option>
+            {enabledCities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {getCityDisplayName(c, lang)} ({c.wilayaCode})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filter">
           <span>{t('browse.filters.categoryLabel')}</span>
           <select value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">{t('browse.filters.categoryAll')}</option>
@@ -199,17 +238,51 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
             ))}
           </select>
         </label>
+
         <label className="filter">
-          <span>{t('browse.filters.neighborhoodLabel')}</span>
-          <select value={neigh} onChange={(e) => setNeigh(e.target.value)}>
-            <option value="">{t('browse.filters.neighborhoodAll')}</option>
-            {NEIGHBORHOODS.map((n) => (
-              <option key={n} value={n}>
-                {formatNeighborhood(n, t)}
+          <span>{t('browse.filters.employmentTypeLabel')}</span>
+          <select value={empType} onChange={(e) => setEmpType(e.target.value)}>
+            <option value="">{t('employmentType.all')}</option>
+            {EMPLOYMENT_TYPES.map((et) => (
+              <option key={et} value={et}>
+                {t(`employmentType.${et}`)}
               </option>
             ))}
           </select>
         </label>
+
+        {availableNeighborhoods.length > 0 && (
+          <label className="filter">
+            <span>{t('browse.filters.neighborhoodLabel')}</span>
+            <select value={neigh} onChange={(e) => setNeigh(e.target.value)}>
+              <option value="">{t('browse.filters.neighborhoodAll')}</option>
+              {availableNeighborhoods.map((n) => (
+                <option key={n} value={n}>
+                  {formatNeighborhood(n, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      <div className="card-chips" style={{ marginBottom: '0.75rem', gap: '0.5rem' }}>
+        <button
+          type="button"
+          className={`type-pill${postedToday ? ' active' : ''}`}
+          aria-pressed={postedToday}
+          onClick={() => setPostedToday((v) => !v)}
+        >
+          {t('browse.filters.postedToday')}
+        </button>
+        <button
+          type="button"
+          className={`type-pill${remoteOnly ? ' active' : ''}`}
+          aria-pressed={remoteOnly}
+          onClick={() => setRemoteOnly((v) => !v)}
+        >
+          {t('browse.filters.remoteOnly')}
+        </button>
       </div>
 
       {activeFilterCount > 0 && (
@@ -236,6 +309,17 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
               onClick={() => setCat('')}
             >
               <span>{t(`categories.${cat}`)}</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+          {empType && (
+            <button
+              type="button"
+              className="filter-pill"
+              aria-label={t('browse.filters.removeAria', { label: t(`employmentType.${empType}`) })}
+              onClick={() => setEmpType('')}
+            >
+              <span>{t(`employmentType.${empType}`)}</span>
               <span aria-hidden="true">×</span>
             </button>
           )}
@@ -296,13 +380,17 @@ export function Browse({ mode = 'all' }: { mode?: BrowseMode }) {
           ) : (
             modeGigs.length === 0 && (
               <div className="empty-actions">
-                <Link to={postPath} className="btn btn-primary">
-                  {postCtaLabel}
+                <Link to="/employer/post" className="btn btn-primary">
+                  {t('home.employerCta')}
                 </Link>
-                {mode !== 'all' && (
-                  <Link to="/listings" className="btn btn-soft-green">
-                    {t('browse.viewAllLink')}
-                  </Link>
+                {activeCity !== 'all' && (
+                  <button
+                    type="button"
+                    className="btn btn-soft-green"
+                    onClick={() => handleCityChange('all')}
+                  >
+                    {t('browse.filters.cityAll')}
+                  </button>
                 )}
               </div>
             )

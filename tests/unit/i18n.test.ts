@@ -72,7 +72,12 @@ describe('KHADMA V1.1 FR / AR localization invariants', () => {
       'tutoring',
       'restaurant',
       'events',
-      'digital'
+      'digital',
+      'retail',
+      'healthcare',
+      'admin',
+      'manufacturing',
+      'security'
     ]);
 
     for (const cat of CATEGORIES) {

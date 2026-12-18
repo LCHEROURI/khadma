@@ -15,6 +15,11 @@ import {
   type StoredModerationSettings
 } from './listingHandler.js';
 import { parseExpiresAtMs } from './contactHandler.js';
+import {
+  ALGERIA_CITIES,
+  resolveCityById,
+  type StoredCitiesSettings
+} from './cities.js';
 
 export const ADMIN_EMAIL = 'cherouri@gmail.com';
 export const MAX_ADMIN_QUOTA = 50;
@@ -28,6 +33,8 @@ export type AdminAction =
   | 'reinstateEmployer'
   | 'setEmployerQuota'
   | 'updateModerationSettings'
+  | 'toggleCityEnabled'
+  | 'updateCityNeighborhoods'
   | 'seedSamples'
   | 'removeAllSamples';
 
@@ -54,6 +61,8 @@ export interface AdminTxContext {
     updatedAt: number;
     updatedBy: string;
   }): void;
+  getCitiesSettings?(): Promise<StoredCitiesSettings | null>;
+  setCitiesSettings?(data: StoredCitiesSettings): void;
   writeAuditLog(entry: AuditRecordInput): void;
 }
 
@@ -419,6 +428,102 @@ export async function handleAdminManageMarketplace(
         nowMs
       });
       return { ok: true, action, targetId: employerUid };
+    });
+  }
+
+  if (action === 'toggleCityEnabled') {
+    const cityId = typeof input.cityId === 'string' ? input.cityId.trim().toLowerCase() : '';
+    const baseCity = ALGERIA_CITIES.find((c) => c.id === cityId);
+    if (!baseCity) {
+      throw new ListingHandlerError('invalid-argument', `Unknown Algerian wilaya/city: ${cityId}`);
+    }
+    if (typeof input.enabled !== 'boolean') {
+      throw new ListingHandlerError('invalid-argument', 'enabled must be a boolean.');
+    }
+    const reason = requireReason(input.reason);
+    return store.runTransaction(async (tx) => {
+      if (!tx.getCitiesSettings || !tx.setCitiesSettings) {
+        throw new ListingHandlerError('failed-precondition', 'City management store not configured.');
+      }
+      const current = (await tx.getCitiesSettings()) ?? {};
+      const existingMap = { ...(current.cities ?? {}) };
+      const resolvedBefore = resolveCityById(cityId, existingMap);
+      existingMap[cityId] = {
+        ...(existingMap[cityId] ?? {}),
+        enabled: input.enabled as boolean
+      };
+      tx.setCitiesSettings({
+        cities: existingMap,
+        updatedAt: nowMs,
+        updatedBy: adminUid
+      });
+      tx.writeAuditLog({
+        actorUid: adminUid,
+        actorRole: 'admin',
+        action: 'city_config_change',
+        targetType: 'settings',
+        targetId: 'cities',
+        reason,
+        metadata: {
+          cityId,
+          wilayaCode: baseCity.wilayaCode,
+          previousEnabled: resolvedBefore?.enabled ?? baseCity.enabled,
+          nextEnabled: input.enabled as boolean
+        },
+        nowMs
+      });
+      return { ok: true, action, targetId: cityId };
+    });
+  }
+
+  if (action === 'updateCityNeighborhoods') {
+    const cityId = typeof input.cityId === 'string' ? input.cityId.trim().toLowerCase() : '';
+    const baseCity = ALGERIA_CITIES.find((c) => c.id === cityId);
+    if (!baseCity) {
+      throw new ListingHandlerError('invalid-argument', `Unknown Algerian wilaya/city: ${cityId}`);
+    }
+    if (!Array.isArray(input.neighborhoods) || input.neighborhoods.length === 0 || input.neighborhoods.length > 40) {
+      throw new ListingHandlerError('invalid-argument', 'Expected 1–40 neighborhoods.');
+    }
+    const cleaned: string[] = [];
+    for (const raw of input.neighborhoods) {
+      const n = typeof raw === 'string' ? raw.trim() : '';
+      if (n.length < 2 || n.length > 60) {
+        throw new ListingHandlerError('invalid-argument', 'Each neighborhood must be 2–60 characters.');
+      }
+      if (!cleaned.includes(n)) cleaned.push(n);
+    }
+    const reason = requireReason(input.reason);
+    return store.runTransaction(async (tx) => {
+      if (!tx.getCitiesSettings || !tx.setCitiesSettings) {
+        throw new ListingHandlerError('failed-precondition', 'City management store not configured.');
+      }
+      const current = (await tx.getCitiesSettings()) ?? {};
+      const existingMap = { ...(current.cities ?? {}) };
+      existingMap[cityId] = {
+        ...(existingMap[cityId] ?? {}),
+        neighborhoods: cleaned
+      };
+      tx.setCitiesSettings({
+        cities: existingMap,
+        updatedAt: nowMs,
+        updatedBy: adminUid
+      });
+      tx.writeAuditLog({
+        actorUid: adminUid,
+        actorRole: 'admin',
+        action: 'city_config_change',
+        targetType: 'settings',
+        targetId: 'cities',
+        reason,
+        metadata: {
+          cityId,
+          wilayaCode: baseCity.wilayaCode,
+          neighborhoodCount: cleaned.length
+        },
+        nowMs
+      });
+      return { ok: true, action, targetId: cityId, count: cleaned.length };
     });
   }
 

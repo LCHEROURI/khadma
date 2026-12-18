@@ -9,9 +9,11 @@ export type ListingType = 'job' | 'service';
 
 export type ContactMethod = 'whatsapp' | 'email';
 
-export type CityId = 'oran';
+export type EmploymentType = 'full_time' | 'part_time' | 'temporary' | 'contract' | 'internship';
 
-export type WilayaCode = '31';
+export type CityId = string;
+
+export type WilayaCode = string;
 
 export type EmployerTrustLevel = 'new' | 'trusted';
 
@@ -22,7 +24,12 @@ export type Category =
   | 'tutoring'
   | 'restaurant'
   | 'events'
-  | 'digital';
+  | 'digital'
+  | 'retail'
+  | 'healthcare'
+  | 'admin'
+  | 'manufacturing'
+  | 'security';
 
 export type AuditAction =
   | 'create'
@@ -37,7 +44,8 @@ export type AuditAction =
   | 'unsuspend'
   | 'quota_change'
   | 'trust_change'
-  | 'moderation_settings_change';
+  | 'moderation_settings_change'
+  | 'city_config_change';
 
 export type AuditTargetType = 'gig' | 'employer' | 'settings';
 
@@ -82,7 +90,20 @@ export const ALLOWED_CATEGORIES: readonly Category[] = [
   'tutoring',
   'restaurant',
   'events',
-  'digital'
+  'digital',
+  'retail',
+  'healthcare',
+  'admin',
+  'manufacturing',
+  'security'
+] as const;
+
+export const ALLOWED_EMPLOYMENT_TYPES: readonly EmploymentType[] = [
+  'full_time',
+  'part_time',
+  'temporary',
+  'contract',
+  'internship'
 ] as const;
 
 export const ALLOWED_NEIGHBORHOODS: readonly string[] = [
@@ -107,5 +128,6 @@ export const DEFAULT_REMODERATE_MATERIAL_EDITS = true;
 
 export const SETTINGS_COLLECTION = 'settings';
 export const MARKETPLACE_SETTINGS_DOC_ID = 'marketplace';
+export const CITIES_SETTINGS_DOC_ID = 'cities';
 export const EMPLOYERS_COLLECTION = 'employers';
 export const AUDIT_LOGS_COLLECTION = 'auditLogs';
