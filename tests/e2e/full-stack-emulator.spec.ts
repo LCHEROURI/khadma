@@ -873,4 +873,130 @@ test.describe('KHADMA V1.4 — Complete Browser-to-Backend E2E (Auth + Firestore
     await installBtn.click();
     await expect(page.getByText(/Application installée/i)).toBeVisible({ timeout: 5000 });
   });
+
+  test('email-only verification hardening: unverified access blocks, Settings badge, cross-context AR RTL return, reused link error, and /employer/auth redirect', async ({
+    page,
+    browser
+  }) => {
+    const email = 'verify.hardening@oran.dz';
+    const password = 'StrongPass!2026';
+
+    // 1. Register unverified employer on /employer/auth
+    await page.goto('/employer/auth');
+    await page.locator('input[type="email"]').fill(email);
+    await page.locator('input[type="password"]').fill(password);
+    await page.getByRole('button', { name: /Créer mon compte employeur/i }).click();
+    await expect(page.getByText(/Vérifiez votre adresse e-mail/i)).toBeVisible({ timeout: 15000 });
+
+    // Resend button enters 60s cooldown right after signup
+    const resendBtn = page.getByRole('button', { name: /Renvoyer dans \d+ s/i });
+    await expect(resendBtn).toBeDisabled();
+
+    // Premature click on "J'ai vérifié mon e-mail" shows pending alert
+    await page.getByRole('button', { name: /J’ai vérifié mon e-mail/i }).click();
+    await expect(page.locator('.form-error[role="alert"]')).toContainText(/pas encore confirmé/i, {
+      timeout: 10000
+    });
+
+    // Backend callable MUST reject unverified email user with 403 PERMISSION_DENIED
+    const unverifiedSignIn = await fetch(
+      `http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: true })
+      }
+    );
+    const { idToken: unverifiedToken } = (await unverifiedSignIn.json()) as { idToken: string };
+    const blockedCreate = await callCallableDirect(
+      'manageEmployerListing',
+      {
+        action: 'create',
+        title: 'Annonce Non Vérifiée',
+        description: 'Doit être bloquée avant vérification e-mail.',
+        category: 'construction',
+        listingType: 'job',
+        payMin: 3000,
+        payMax: 4000,
+        neighborhood: 'Bir El Djir',
+        city: 'oran',
+        wilayaCode: '31',
+        contactMethods: ['whatsapp'],
+        contactPhone: '0550 12 34 56',
+        whatsappConsent: true
+      },
+      unverifiedToken
+    );
+    expect(blockedCreate.status).toBe(403);
+
+    // /settings MUST label unverified user as unverified (never "E-mail vérifié")
+    await page.goto('/settings');
+    await expect(page.getByText(new RegExp(`E-mail non vérifié : ${email}`))).toBeVisible({
+      timeout: 10000
+    });
+    await expect(page.getByText(new RegExp(`E-mail vérifié : ${email}`))).toHaveCount(0);
+
+    // /employer remains gated while unverified
+    await page.goto('/employer');
+    await expect(page.getByText(/Vérifiez votre adresse e-mail/i)).toBeVisible({ timeout: 10000 });
+
+    // 2. Open verification link in a SEPARATE unauthenticated mobile browser context (simulating mobile mail app) with Arabic RTL + valid ?verified=1 return
+    const oobRes = await fetch(`http://${AUTH_HOST}/emulator/v1/projects/${PROJECT_ID}/oobCodes`);
+    const oobData = (await oobRes.json()) as {
+      oobCodes: Array<{ email: string; oobCode: string; requestType: string }>;
+    };
+    const verifyOob = oobData.oobCodes.filter(
+      (c) => c.email === email && c.requestType === 'VERIFY_EMAIL'
+    ).pop()!;
+
+    const mailCtx = await browser.newContext({
+      baseURL: 'http://127.0.0.1:4174',
+      viewport: { width: 390, height: 844 }
+    });
+    const mailPage = await mailCtx.newPage();
+    const verifyUrl = `/auth/action?mode=verifyEmail&oobCode=${encodeURIComponent(verifyOob.oobCode)}&lang=ar&continueUrl=${encodeURIComponent('http://127.0.0.1:4174/employer?verified=1')}`;
+    await mailPage.goto(verifyUrl);
+    await expect(mailPage.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(mailPage.getByRole('heading', { name: /تم تأكيد بريدك الإلكتروني بنجاح/i })).toBeVisible({
+      timeout: 10000
+    });
+
+    // Click return CTA -> lands on /employer, strips ?verified=1, opens Login tab with verified-ready notice
+    await mailPage.locator('.auth-actions a').first().click();
+    await expect(mailPage).toHaveURL(/\/employer$/);
+    await expect(mailPage.getByRole('tab', { name: /تسجيل الدخول/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(mailPage.locator('.auth-panel [role="status"]')).toContainText(
+      /تم تأكيد بريدك الإلكتروني/i,
+      { timeout: 10000 }
+    );
+    await mailCtx.close();
+
+    // 3. Reused verification link in a fresh browser context renders error alert with recovery CTA
+    const reuseCtx = await browser.newContext({
+      baseURL: 'http://127.0.0.1:4174',
+      viewport: { width: 390, height: 844 }
+    });
+    const reusePage = await reuseCtx.newPage();
+    await reusePage.goto(`/auth/action?mode=verifyEmail&oobCode=${encodeURIComponent(verifyOob.oobCode)}`);
+    await expect(reusePage.locator('.auth-action-body[role="alert"]')).toBeVisible({ timeout: 10000 });
+    await expect(reusePage.locator('.auth-actions a[href="/employer"]')).toBeVisible();
+    await reuseCtx.close();
+
+    // 4. Back in original employer tab: refresh unlocks dashboard, /settings shows verified badge, and /employer/auth redirects to /employer
+    await page.getByRole('button', { name: /J’ai vérifié mon e-mail/i }).click();
+    await expect(page.getByText(new RegExp(`E-mail vérifié : ${email}`))).toBeVisible({
+      timeout: 15000
+    });
+
+    await page.goto('/settings');
+    await expect(page.getByText(new RegExp(`E-mail vérifié : ${email}`))).toBeVisible({
+      timeout: 10000
+    });
+
+    await page.goto('/employer/auth');
+    await expect(page).toHaveURL(/\/employer$/, { timeout: 10000 });
+  });
 });

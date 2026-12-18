@@ -17,20 +17,32 @@ import {
 type AuthMode = 'register' | 'login' | 'reset';
 
 export function EmployerAuthPanel({
-  onVerified
+  onVerified,
+  initialMode = 'register',
+  initialNotice = ''
 }: {
   onVerified?: () => void;
+  initialMode?: AuthMode;
+  initialNotice?: string;
 }) {
   const { t, lang } = useLang();
   const { user, email: authEmail, emailVerified, isAnonymous, refreshAuth } = useAuth();
-  const [mode, setMode] = useState<AuthMode>('register');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(initialNotice);
   const [lastSentMs, setLastSentMs] = useState<number | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (initialNotice) setNotice(initialNotice);
+  }, [initialNotice]);
 
   useEffect(() => {
     if (lastSentMs === null) {
@@ -290,6 +302,12 @@ export function EmployerAuthPanel({
       </div>
 
       <p className="muted">{t('auth.subtitle')}</p>
+
+      {notice && (
+        <p className="status-note sample-note" role="status">
+          {notice}
+        </p>
+      )}
 
       <label className="field">
         <span>{t('auth.emailLabel')}</span>

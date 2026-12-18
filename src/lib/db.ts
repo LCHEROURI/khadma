@@ -6,8 +6,6 @@ import {
   limit,
   orderBy,
   query,
-  runTransaction,
-  serverTimestamp,
   startAfter,
   where,
   type DocumentData,
@@ -23,7 +21,6 @@ import type {
   EmployerProfile,
   Gig,
   GigStatus,
-  ListingType,
   MarketplaceModerationSettings,
   ReportReason
 } from './types';
@@ -37,12 +34,6 @@ import {
 import { buildBrowseCacheKey, publicBrowseCache } from './browseCache';
 import { SAMPLE_GIGS } from './samples';
 import { readStringList, writeStringList } from './storage';
-
-export class RateLimitError extends Error {
-  constructor() {
-    super('RATE_LIMIT');
-  }
-}
 
 export class AlreadyReportedError extends Error {
   constructor() {
@@ -128,58 +119,6 @@ export async function getGigsByIds(ids: string[]): Promise<Gig[]> {
     uniqueIds.map((id) => getGig(id).catch(() => null))
   );
   return results.filter((g): g is Gig => g !== null);
-}
-
-// ---------- Post (SMS-verified phone required) ----------
-
-export interface PostGigInput {
-  title: string;
-  description: string;
-  category: Gig['category'];
-  listingType: ListingType;
-  payMin: number;
-  payMax: number;
-  neighborhood: string;
-}
-
-export async function postGig(input: PostGigInput): Promise<string> {
-  const user = auth.currentUser;
-  const phone = user?.phoneNumber;
-  if (!user || !phone) throw new Error('NOT_VERIFIED');
-
-  const counterRef = doc(db, 'phoneCounters', phone);
-  const gigRef = doc(collection(db, 'gigs'));
-  const contactRef = doc(db, 'gigContacts', gigRef.id);
-
-  await runTransaction(db, async (tx) => {
-    const counter = await tx.get(counterRef);
-    const count = counter.exists() ? (counter.data().count as number) : 0;
-    if (count >= MAX_ACTIVE_GIGS) throw new RateLimitError();
-    const now = serverTimestamp();
-    tx.set(counterRef, { count: count + 1 });
-    tx.set(gigRef, {
-      title: input.title.trim(),
-      description: input.description.trim(),
-      category: input.category,
-      listingType: input.listingType,
-      payMin: Math.round(input.payMin),
-      payMax: Math.round(input.payMax),
-      neighborhood: input.neighborhood,
-      posterUid: user.uid,
-      flags: 0,
-      status: 'active' as GigStatus,
-      verified: true,
-      isSample: false,
-      createdAt: now
-    });
-    tx.set(contactRef, {
-      posterPhone: phone,
-      counterId: phone,
-      posterUid: user.uid,
-      createdAt: now
-    });
-  });
-  return gigRef.id;
 }
 
 export async function getMyGigs(uid: string): Promise<Gig[]> {
@@ -401,53 +340,6 @@ export async function getAdminReportsPage(
   });
 
   return { items, lastDoc, hasMore };
-}
-
-export async function adminApprove(gigId: string): Promise<void> {
-  const gigRef = doc(db, 'gigs', gigId);
-  const contactRef = doc(db, 'gigContacts', gigId);
-  await runTransaction(db, async (tx) => {
-    const g = await tx.get(gigRef);
-    if (!g.exists()) return;
-    const data = g.data();
-    const contactSnap = await tx.get(contactRef);
-    const counterId =
-      (contactSnap.exists() ? (contactSnap.data().counterId as string | undefined) : undefined) ??
-      (typeof data.counterId === 'string' ? data.counterId : undefined);
-    // Re-claim the poster's rate-limit slot if restoring a previously removed gig.
-    if (data.status === 'removed' && counterId && counterId !== 'sample') {
-      const counterRef = doc(db, 'phoneCounters', counterId);
-      const c = await tx.get(counterRef);
-      if (c.exists()) {
-        const cur = c.data().count as number;
-        tx.set(counterRef, { count: Math.min(MAX_ACTIVE_GIGS, cur + 1) });
-      }
-    }
-    tx.update(gigRef, { status: 'active', flags: 0 });
-  });
-}
-
-export async function adminRemove(gigId: string): Promise<void> {
-  const gigRef = doc(db, 'gigs', gigId);
-  const contactRef = doc(db, 'gigContacts', gigId);
-  await runTransaction(db, async (tx) => {
-    const g = await tx.get(gigRef);
-    if (!g.exists()) return;
-    const data = g.data();
-    const contactSnap = await tx.get(contactRef);
-    const counterId =
-      (contactSnap.exists() ? (contactSnap.data().counterId as string | undefined) : undefined) ??
-      (typeof data.counterId === 'string' ? data.counterId : undefined);
-    // Free the poster's rate-limit slot if the gig was active or auto-hidden.
-    if ((data.status === 'active' || data.status === 'hidden') && counterId && counterId !== 'sample') {
-      const counterRef = doc(db, 'phoneCounters', counterId);
-      const c = await tx.get(counterRef);
-      if (c.exists() && (c.data().count as number) >= 1) {
-        tx.set(counterRef, { count: (c.data().count as number) - 1 });
-      }
-    }
-    tx.update(gigRef, { status: 'removed' });
-  });
 }
 
 export async function hasSamples(): Promise<boolean> {

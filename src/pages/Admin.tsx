@@ -6,6 +6,8 @@ import { app, auth } from '../firebase';
 import { useAuth } from '../hooks/useAuth';
 import { useLang } from '../lib/i18n';
 import { ADMIN_EMAIL } from '../lib/constants';
+import { buildActionCodeSettings } from '../lib/authAction';
+import { syncAuthLanguage } from '../lib/employerAuth';
 import { createAdminQueueController, type AdminQueueController } from '../lib/adminQueue';
 import {
   callAdminManageMarketplace,
@@ -252,7 +254,8 @@ export function Admin() {
                   setBusy(true);
                   setNotice('');
                   try {
-                    await sendEmailVerification(user);
+                    syncAuthLanguage(auth, lang);
+                    await sendEmailVerification(user, buildActionCodeSettings(undefined, '/admin'));
                     setVerifySent(true);
                   } catch {
                     setNotice(t('common.error'));
