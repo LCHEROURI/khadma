@@ -429,7 +429,7 @@ export function PostGig({
             >
               {enabledCities.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {getCityDisplayName(c, lang)} ({c.wilayaCode})
+                  {c.wilayaCode} — {getCityDisplayName(c, lang)}
                 </option>
               ))}
             </select>

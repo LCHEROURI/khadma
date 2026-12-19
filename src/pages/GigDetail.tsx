@@ -157,7 +157,7 @@ export function GigDetail() {
 
   return (
     <div className="page">
-      <Link to="/" className="back-link">
+      <Link to="/jobs" className="back-link">
         <Icon name="arrowLeft" size={18} />
         {t('detail.back')}
       </Link>

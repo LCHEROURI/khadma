@@ -32,7 +32,7 @@ const ITEMS: NavItem[] = [
     to: '/settings',
     icon: 'settings',
     key: 'nav.settings',
-    matches: (p) => p === '/settings' || p === '/saved' || p === '/admin'
+    matches: (p) => p === '/settings' || p === '/admin'
   }
 ];
 

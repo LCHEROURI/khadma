@@ -49,7 +49,7 @@ export default function App() {
                     <Route path="/" element={<Home />} />
                     <Route path="/jobs" element={<Browse mode="job" />} />
                     <Route path="/services" element={<Navigate to="/jobs" replace />} />
-                    <Route path="/listings" element={<Browse mode="all" />} />
+                    <Route path="/listings" element={<Navigate to="/jobs" replace />} />
                     <Route path="/employer" element={<Employer />} />
                     <Route path="/employer/auth" element={<EmployerAuth />} />
                     <Route path="/employer/post" element={<PostGig lockedType="job" />} />
