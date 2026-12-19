@@ -10,12 +10,13 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
     await expect(page.getByRole('heading', { name: 'Je suis employeur' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Je cherche un emploi' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Villes disponibles' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Oran \(31\)/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Alger \(16\)/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Constantine \(25\)/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Annaba \(23\)/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Sétif \(19\)/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Saïda \(20\)/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /31 · Oran/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /16 · Alger/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /25 · Constantine/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /23 · Annaba/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /19 · Sétif/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /20 · Saïda/i })).toBeVisible();
+    await expect(page.locator('a[href="/listings"]')).toHaveCount(0);
 
     const pills = page.locator('.bottom-nav .nav-item');
     await expect(pills).toHaveCount(4);
@@ -49,9 +50,14 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
     await toggle.getByRole('button', { name: 'العربية' }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page).toHaveTitle('خدامة — عروض العمل في الجزائر');
     await expect(page.locator('.header-name')).toHaveText('خدامة');
     await expect(catSelect).toHaveValue('delivery');
     await expect(catSelect.locator('option[value="delivery"]')).toHaveText('توصيل');
+    await citySelect.selectOption('saida');
+    const saidaArNeighborhoods = await page.locator('.filters select').nth(3).locator('option').allTextContents();
+    expect(saidaArNeighborhoods).toContain('وسط سعيدة');
+    expect(saidaArNeighborhoods).toContain('عين الحجر');
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -81,7 +87,7 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
     await expect(page).toHaveURL(/\/employer\/post$/);
 
     await page.goto('/listings');
-    await expect(page.getByRole('heading', { name: 'Toutes les annonces' })).toBeVisible();
+    await expect(page).toHaveURL(/\/jobs$/);
   });
 
   test('shows safety banner and email-first registration (no SMS OTP) on /employer/post in FR and AR', async ({ page }) => {
@@ -121,6 +127,7 @@ test.describe('KHADMA V1.2 critical mobile user journeys', () => {
   test('renders saved empty state offline-first and admin login gate when unauthenticated', async ({ page }) => {
     await page.goto('/saved');
     await expect(page.locator('.empty')).toBeVisible();
+    await expect(page.locator('.bottom-nav .nav-item.active')).toHaveCount(0);
 
     await page.goto('/admin');
     await expect(page.locator('input[type="email"]')).toBeVisible();

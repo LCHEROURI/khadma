@@ -39,6 +39,8 @@ export const NEIGHBORHOODS: string[] = [
 ];
 
 export const NEIGHBORHOOD_KEYS: Record<string, string> = {
+  'Centre-ville': 'neighborhoods.centreVille',
+  // Oran
   'Bir El Djir': 'neighborhoods.birElDjir',
   'Es Sénia': 'neighborhoods.esSenia',
   Canastel: 'neighborhoods.canastel',
@@ -46,7 +48,42 @@ export const NEIGHBORHOOD_KEYS: Record<string, string> = {
   Gambetta: 'neighborhoods.gambetta',
   'El Hamri': 'neighborhoods.elHamri',
   'Ain El Turk': 'neighborhoods.ainElTurk',
-  'Wahran El Jadida': 'neighborhoods.wahranElJadida'
+  'Wahran El Jadida': 'neighborhoods.wahranElJadida',
+  // Algiers
+  'Alger Centre': 'neighborhoods.algerCentre',
+  'Bab Ezzouar': 'neighborhoods.babEzzouar',
+  Hydra: 'neighborhoods.hydra',
+  'El Harrach': 'neighborhoods.elHarrach',
+  Kouba: 'neighborhoods.kouba',
+  'Bir Mourad Raïs': 'neighborhoods.birMouradRais',
+  Chéraga: 'neighborhoods.cheraga',
+  Draria: 'neighborhoods.draria',
+  // Constantine
+  'Constantine Centre': 'neighborhoods.constantineCentre',
+  'Ali Mendjeli': 'neighborhoods.aliMendjeli',
+  'El Khroub': 'neighborhoods.elKhroub',
+  'Didouche Mourad': 'neighborhoods.didoucheMourad',
+  'Hamma Bouziane': 'neighborhoods.hammaBouziane',
+  Zouaghi: 'neighborhoods.zouaghi',
+  // Annaba
+  'Annaba Centre': 'neighborhoods.annabaCentre',
+  'El Bouni': 'neighborhoods.elBouni',
+  'Sidi Amar': 'neighborhoods.sidiAmar',
+  'El Hadjar': 'neighborhoods.elHadjar',
+  Seraïdi: 'neighborhoods.seraidi',
+  Berrahal: 'neighborhoods.berrahal',
+  // Sétif
+  'Sétif Centre': 'neighborhoods.setifCentre',
+  'El Eulma': 'neighborhoods.elEulma',
+  'Aïn Oulmène': 'neighborhoods.ainOulmene',
+  Bougaa: 'neighborhoods.bougaa',
+  'Aïn Arnat': 'neighborhoods.ainArnat',
+  // Saïda
+  'Saïda Centre': 'neighborhoods.saidaCentre',
+  'Aïn El Hadjar': 'neighborhoods.ainElHadjar',
+  'Ouled Brahim': 'neighborhoods.ouledBrahim',
+  Youb: 'neighborhoods.youb',
+  'El Hassasna': 'neighborhoods.elHassasna'
 };
 
 export const CONTACT_METHODS: readonly ContactMethod[] = ['whatsapp', 'email'] as const;

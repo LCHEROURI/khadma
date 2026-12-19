@@ -36,6 +36,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
     const meta = LANGS.find((l) => l.id === lang) ?? LANGS[0];
     document.documentElement.lang = meta.htmlLang;
     document.documentElement.dir = meta.dir;
+    document.title = STRINGS[lang]['app.title'] ?? STRINGS.fr['app.title'];
   }, [lang]);
 
   const setLang = (l: Lang) => {

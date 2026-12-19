@@ -40,7 +40,7 @@ export function Home() {
               className="btn btn-soft-green btn-small"
               onClick={() => setSelectedCityId(city.id)}
             >
-              {getCityDisplayName(city, lang)} ({city.wilayaCode})
+              {city.wilayaCode} · {getCityDisplayName(city, lang)}
             </Link>
           ))}
           <Link
@@ -97,12 +97,6 @@ export function Home() {
             </Link>
           </div>
         </section>
-      </div>
-
-      <div className="home-legacy-wrap">
-        <Link to="/listings" className="home-legacy-link">
-          {t('home.allListingsLink')}
-        </Link>
       </div>
     </div>
   );

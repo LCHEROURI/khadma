@@ -221,7 +221,7 @@ export function Browse({ mode = 'job' }: { mode?: BrowseMode }) {
             <option value="all">{t('browse.filters.cityAll')}</option>
             {enabledCities.map((c) => (
               <option key={c.id} value={c.id}>
-                {getCityDisplayName(c, lang)} ({c.wilayaCode})
+                {c.wilayaCode} — {getCityDisplayName(c, lang)}
               </option>
             ))}
           </select>
