@@ -650,12 +650,72 @@ textarea {
 
 .detail-actions {
   display: flex;
-  gap: var(--s-3);
+  flex-wrap: wrap;
+  gap: var(--s-2);
   margin-top: var(--s-4);
 }
 
 .detail-actions .btn {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 100px;
+}
+
+.detail-company {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--ink-2);
+  margin: -4px 0 var(--s-2);
+}
+
+.share-post-card {
+  background: var(--brand-soft);
+  border: 1px solid #c9e4e0;
+  border-radius: var(--r-lg);
+  padding: var(--s-4);
+  margin-bottom: var(--s-4);
+}
+
+.share-post-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+
+.share-post-title {
+  margin: 0 0 2px;
+  font-size: var(--fs-base);
+  font-weight: 800;
+  color: var(--brand-dark);
+}
+
+.share-post-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+.btn-icon-close {
+  background: transparent;
+  border: 0;
+  color: var(--ink-2);
+  font-size: 22px;
+  line-height: 1;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.share-post-actions {
+  display: flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.share-post-actions .btn {
+  flex: 1 1 140px;
 }
 
 .toast {
