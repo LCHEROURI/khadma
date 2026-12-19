@@ -42,9 +42,75 @@ export function countActiveFilters(criteria: Omit<ListingFilterCriteria, 'mode'>
 }
 
 /**
+ * Lightweight client-side FR ↔ AR ↔ Darja synonym groups for common Algerian
+ * job titles and trades. Runs 100% locally on fetched listings (zero extra
+ * Firestore reads).
+ */
+const RAW_SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ['chauffeur', 'conducteur', 'livreur', 'livraison', 'سائق', 'شوفور', 'ليفرور', 'توصيل'],
+  ['serveur', 'serveuse', 'نادل', 'نادلة', 'سارفور'],
+  ['cuisinier', 'cuisiniere', 'chef', 'pizzaiolo', 'طباخ', 'طباخة', 'شيف'],
+  ['peintre', 'peinture', 'دهان', 'صباغ', 'صبغ'],
+  ['macon', 'maconnerie', 'btp', 'chantier', 'بناء', 'بناي', 'ماصون'],
+  ['plombier', 'plomberie', 'سباك', 'بلومبي'],
+  ['electricien', 'electricite', 'كهربائي', 'تريسيان'],
+  ['menuisier', 'menuiserie', 'نجار'],
+  ['soudeur', 'soudure', 'لحام', 'سودور'],
+  ['mecanicien', 'mecanique', 'ميكانيكي', 'ميكانيسيان'],
+  ['vendeur', 'vendeuse', 'commercial', 'commerce', 'بائع', 'بائعة', 'تجارة'],
+  ['caissier', 'caissiere', 'caisse', 'امين صندوق', 'كيسي'],
+  ['gardien', 'securite', 'vigile', 'حارس', 'أمن', 'عساس'],
+  ['menage', 'nettoyage', 'تنظيف', 'منظفة', 'ميناج'],
+  ['comptable', 'comptabilite', 'محاسب', 'محاسبة'],
+  ['secretaire', 'assistant', 'assistante', 'receptionniste', 'سكرتير', 'سكرتيرة', 'استقبال'],
+  ['infirmier', 'infirmiere', 'pharmacien', 'pharmacie', 'ممرض', 'ممرضة', 'صيدلي', 'صيدلية'],
+  ['enseignant', 'enseignante', 'professeur', 'prof', 'أستاذ', 'أستاذة', 'معلم', 'معلمة', 'دروس'],
+  ['coiffeur', 'coiffeuse', 'حلاق', 'حلاقة'],
+  ['tailleur', 'couturier', 'couturiere', 'خياط', 'خياطة'],
+  ['boulanger', 'patissier', 'خباز', 'حلواني'],
+  ['boucher', 'جزار', 'بوشي'],
+  ['magasinier', 'entrepot', 'stock', 'مخزني', 'مستودع'],
+  ['developpeur', 'informaticien', 'informatique', 'مطور', 'مبرمج'],
+  ['graphiste', 'designer', 'design', 'مصمم', 'تصميم'],
+  ['teletravail', 'remote', 'عن بعد'],
+  ['stage', 'stagiaire', 'تدريب', 'متربص'],
+  ['journalier', 'manoeuvre', 'عامل يومي']
+];
+
+const SYNONYM_MAP: ReadonlyMap<string, readonly string[]> = (() => {
+  const map = new Map<string, Set<string>>();
+  for (const group of RAW_SYNONYM_GROUPS) {
+    const normalized = Array.from(new Set(group.map((term) => normalizeSearchText(term)).filter(Boolean)));
+    for (const term of normalized) {
+      let bucket = map.get(term);
+      if (!bucket) {
+        bucket = new Set<string>();
+        map.set(term, bucket);
+      }
+      for (const peer of normalized) {
+        bucket.add(peer);
+      }
+    }
+  }
+  const frozen = new Map<string, readonly string[]>();
+  for (const [k, v] of map.entries()) {
+    frozen.set(k, Array.from(v));
+  }
+  return frozen;
+})();
+
+/**
+ * Expands a single normalized search token with its FR ↔ AR ↔ Darja synonyms.
+ */
+export function expandSearchToken(normalizedToken: string): readonly string[] {
+  return SYNONYM_MAP.get(normalizedToken) ?? [normalizedToken];
+}
+
+/**
  * Applies strict listing-type separation first, then bounded client-side
  * filtering by category, neighborhood, and normalized multi-token text search
- * over title, description, and neighborhood.
+ * (with FR/AR/Darja synonym expansion) over title, description, neighborhood,
+ * and companyName.
  */
 export function filterListings(
   gigs: readonly Gig[],
@@ -75,6 +141,8 @@ export function filterListings(
     const haystack = normalizeSearchText(
       `${g.title} ${g.description} ${g.neighborhood} ${g.companyName ?? ''}`
     );
-    return tokens.every((token) => haystack.includes(token));
+    return tokens.every((token) =>
+      expandSearchToken(token).some((variant) => haystack.includes(variant))
+    );
   });
 }

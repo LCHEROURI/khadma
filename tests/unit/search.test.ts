@@ -75,7 +75,12 @@ describe('KHADMA V1.3 bounded search and filtering', () => {
     expect(
       filterListings(gigs, { mode: 'all', query: 'دهان خدمه' }).map((g) => g.id)
     ).toEqual(['legacy-ar']);
-    expect(filterListings(gigs, { mode: 'job', query: 'دهان' })).toEqual([]);
+    expect(filterListings(gigs, { mode: 'job', query: 'شقق' })).toEqual([]);
+
+    // FR <-> AR synonym search matches French job listing while preserving strict mode separation
+    expect(
+      filterListings(gigs, { mode: 'job', query: 'دهان' }).map((g) => g.id)
+    ).toEqual(['job-peintre']);
 
     // Category + neighborhood combined filtering
     expect(
@@ -83,6 +88,45 @@ describe('KHADMA V1.3 bounded search and filtering', () => {
         (g) => g.id
       )
     ).toEqual(['job-peintre', 'svc-peintre']);
+  });
+
+  it('matches bidirectional FR / AR / Darja job synonyms client-side', () => {
+    const gigs: Gig[] = [
+      makeGig({
+        id: 'ar-driver',
+        title: 'مطلوب سائق توصيل في وهران',
+        description: 'دوام كامل',
+        category: 'delivery',
+        listingType: 'job'
+      }),
+      makeGig({
+        id: 'fr-cleaner',
+        title: 'Agent de ménage bureau',
+        description: 'Nettoyage quotidien',
+        category: 'cleaning',
+        listingType: 'job'
+      }),
+      makeGig({
+        id: 'fr-cashier',
+        title: 'Caissier supermarché',
+        description: 'Temps plein',
+        category: 'retail',
+        listingType: 'job'
+      })
+    ];
+
+    expect(filterListings(gigs, { mode: 'job', query: 'chauffeur' }).map((g) => g.id)).toEqual([
+      'ar-driver'
+    ]);
+    expect(filterListings(gigs, { mode: 'job', query: 'شوفور' }).map((g) => g.id)).toEqual([
+      'ar-driver'
+    ]);
+    expect(filterListings(gigs, { mode: 'job', query: 'تنظيف' }).map((g) => g.id)).toEqual([
+      'fr-cleaner'
+    ]);
+    expect(filterListings(gigs, { mode: 'job', query: 'كيسي' }).map((g) => g.id)).toEqual([
+      'fr-cashier'
+    ]);
   });
 
   it('counts active filters accurately', () => {

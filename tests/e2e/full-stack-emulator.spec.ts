@@ -200,6 +200,17 @@ test.describe('KHADMA V1.4 — Complete Browser-to-Backend E2E (Auth + Firestore
     expect(gigId.length).toBeGreaterThan(3);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Plombier bâtiment Oran');
 
+    // Verify post-publish Facebook/WhatsApp share card is visible and never leaks employer PII
+    const postShareCard = page.getByRole('region', { name: /Partagez sur Facebook ou WhatsApp/i });
+    await expect(postShareCard).toBeVisible();
+    await expect(postShareCard.getByRole('button', { name: /Copier le texte/i })).toBeVisible();
+    const postShareWaHref = await postShareCard
+      .getByRole('link', { name: /WhatsApp/i })
+      .getAttribute('href');
+    expect(postShareWaHref).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    expect(postShareWaHref).not.toContain('550123456');
+    expect(postShareWaHref).not.toContain('oran-plomb.dz');
+
     // 3. Account-free job seeker opens gig in a fresh unauthenticated context & retrieves BOTH contact links via real `getGigContactLink`
     const seekerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const seekerPage = await seekerContext.newPage();
@@ -207,6 +218,10 @@ test.describe('KHADMA V1.4 — Complete Browser-to-Backend E2E (Auth + Firestore
     await expect(seekerPage.getByRole('button', { name: /Contacter sur WhatsApp/i })).toBeVisible({
       timeout: 15000
     });
+    await expect(seekerPage.getByRole('button', { name: /Partager/i })).toBeVisible();
+    await expect(
+      seekerPage.getByRole('region', { name: /Partagez sur Facebook ou WhatsApp/i })
+    ).toBeHidden();
     const [waResp] = await Promise.all([
       seekerPage.waitForResponse(
         (r) => r.url().includes('getGigContactLink') && r.request().method() === 'POST',
